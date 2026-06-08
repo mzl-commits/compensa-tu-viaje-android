@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 class ConnectivityModuleTest {
-    @Test fun `placeholder passes`() {
-        assertThat(ConnectivityModule()).isNotNull()
+    @Test fun `module exists and is not null`() {
+        assertThat(ConnectivityModule).isNotNull()
     }
 }
