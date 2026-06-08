@@ -103,6 +103,35 @@ class VehicleViewModelTest {
         assertThat(error.message).contains("No se encontró información del vehículo")
     }
 
+    @Test
+    fun `when confirming then ignores subsequent confirm calls`() = runTest(testDispatcher) {
+        testScheduler.advanceUntilIdle()
+
+        // Verify initial state is Content with isConfirming = false
+        var content = viewModel.uiState.value as VehicleUiState.Content
+        assertThat(content.isConfirming).isFalse()
+
+        // Call onConfirm once
+        var callbackCount = 0
+        viewModel.onConfirm {
+            callbackCount++
+        }
+
+        // The state should immediately update to isConfirming = true
+        content = viewModel.uiState.value as VehicleUiState.Content
+        assertThat(content.isConfirming).isTrue()
+
+        // Call onConfirm again while isConfirming is true
+        viewModel.onConfirm {
+            callbackCount++
+        }
+
+        testScheduler.advanceUntilIdle()
+
+        // Callback should only have been called once
+        assertThat(callbackCount).isEqualTo(1)
+    }
+
     // Fake implementation of SessionRepository for isolation testing
     class FakeSessionRepository(initialSession: Session? = null) : SessionRepository {
         private val _current = MutableStateFlow<Session?>(initialSession)
