@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.compensatuviaje.tracker.designsystem.BigActionButton
@@ -257,3 +258,32 @@ private fun VehicleErrorState(
         )
     }
 }
+
+@Preview(showBackground = true)
+@Composable
+private fun VehicleContentPreview() {
+    com.compensatuviaje.tracker.designsystem.AppTheme {
+        Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            VehicleContent(
+                truck = Truck("truck-123", "ABC-123", "camion_semirremolque"),
+                isConfirming = false,
+                onConfirm = {},
+                onLogout = {}
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun VehicleErrorPreview() {
+    com.compensatuviaje.tracker.designsystem.AppTheme {
+        Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            VehicleErrorState(
+                message = "No se encontró información del vehículo. Cerrá sesión e intentá de nuevo.",
+                onLogout = {}
+            )
+        }
+    }
+}
+
