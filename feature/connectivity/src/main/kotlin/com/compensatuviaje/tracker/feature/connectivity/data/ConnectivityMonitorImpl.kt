@@ -37,6 +37,7 @@ class ConnectivityMonitorImpl(context: Context) : ConnectivityMonitor {
         connectivityManager.registerNetworkCallback(request, callback)
 
         awaitClose {
+            // Unregister callback to prevent memory leaks when flow collection is cancelled
             connectivityManager.unregisterNetworkCallback(callback)
         }
     }
