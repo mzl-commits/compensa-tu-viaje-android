@@ -1,0 +1,85 @@
+package com.compensatuviaje.tracker.feature.vehicle
+
+import com.compensatuviaje.tracker.domain.SessionRepository
+import com.compensatuviaje.tracker.model.Session
+import com.compensatuviaje.tracker.model.Truck
+import com.compensatuviaje.tracker.testing.FakeTripRepository
+import com.compensatuviaje.tracker.testing.SampleData
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.*
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class VehicleViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    private lateinit var fakeSessionRepository: FakeSessionRepository
+    private lateinit var fakeTripRepository: FakeTripRepository
+    private lateinit var viewModel: VehicleViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        fakeSessionRepository = FakeSessionRepository(SampleData.session)
+        fakeTripRepository = FakeTripRepository()
+        viewModel = VehicleViewModel(fakeSessionRepository, fakeTripRepository)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+        AssociatedTruckRegistry.clear()
+    }
+
+    @Test
+    fun `when session has valid truck then state is Content`() = runTest(testDispatcher) {
+        // Given setup session is Carlos Mendoza with truck-uuid-123
+        // When VM initializes
+        testScheduler.advanceUntilIdle()
+
+        // Then
+        val state = viewModel.uiState.value
+        assertThat(state).isInstanceOf(VehicleUiState.Content::class.java)
+        val content = state as VehicleUiState.Content
+        assertThat(content.truck.id).isEqualTo("truck-uuid-123")
+        assertThat(content.truck.licensePlate).isEqualTo("XYZ-987")
+        assertThat(content.hasActiveTrip).isFalse()
+    }
+
+    @Test
+    fun `when confirm click then associates truck and triggers callback`() = runTest(testDispatcher) {
+        testScheduler.advanceUntilIdle()
+
+        var callbackCalled = false
+        viewModel.onConfirm {
+            callbackCalled = true
+        }
+        testScheduler.advanceUntilIdle()
+
+        // Verify truck was associated in our registry
+        val associatedTruckId = AssociatedTruckRegistry.getAssociatedTruck(fakeTripRepository)
+        assertThat(associatedTruckId).isEqualTo("truck-uuid-123")
+        assertThat(callbackCalled).isTrue()
+    }
+
+    // Fake implementation of SessionRepository for isolation testing
+    class FakeSessionRepository(initialSession: Session? = null) : SessionRepository {
+        private val _current = MutableStateFlow<Session?>(initialSession)
+        override val current = _current.asStateFlow()
+
+        override suspend fun setSession(session: Session) {
+            _current.value = session
+        }
+
+        override suspend fun logout() {
+            _current.value = null
+        }
+    }
+}
