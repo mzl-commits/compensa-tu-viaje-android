@@ -69,6 +69,40 @@ class VehicleViewModelTest {
         assertThat(callbackCalled).isTrue()
     }
 
+    @Test
+    fun `when session is null then state is Error`() = runTest(testDispatcher) {
+        // Given
+        fakeSessionRepository.setSession(SampleData.session) // initial setup
+        testScheduler.advanceUntilIdle()
+
+        // When
+        fakeSessionRepository.logout() // session becomes null
+        testScheduler.advanceUntilIdle()
+
+        // Then
+        val state = viewModel.uiState.value
+        assertThat(state).isInstanceOf(VehicleUiState.Error::class.java)
+        val error = state as VehicleUiState.Error
+        assertThat(error.message).contains("No se encontró información del vehículo")
+    }
+
+    @Test
+    fun `when truck license plate is blank then state is Error`() = runTest(testDispatcher) {
+        // Given a session with a blank/invalid truck license plate
+        val invalidTruck = Truck("truck-uuid-123", "   ", "heavy_duty")
+        val invalidSession = Session("eyJfaketoken", "Carlos Mendoza", invalidTruck)
+
+        // When
+        fakeSessionRepository.setSession(invalidSession)
+        testScheduler.advanceUntilIdle()
+
+        // Then
+        val state = viewModel.uiState.value
+        assertThat(state).isInstanceOf(VehicleUiState.Error::class.java)
+        val error = state as VehicleUiState.Error
+        assertThat(error.message).contains("No se encontró información del vehículo")
+    }
+
     // Fake implementation of SessionRepository for isolation testing
     class FakeSessionRepository(initialSession: Session? = null) : SessionRepository {
         private val _current = MutableStateFlow<Session?>(initialSession)
