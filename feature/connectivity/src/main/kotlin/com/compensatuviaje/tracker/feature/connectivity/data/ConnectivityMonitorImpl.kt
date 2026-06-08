@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.stateIn
 
+import kotlinx.coroutines.flow.map
+
 class ConnectivityMonitorImpl(
     context: Context,
     externalScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -23,19 +25,22 @@ class ConnectivityMonitorImpl(
 
     private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
-    private val connectivityFlow = callbackFlow {
+    private val statusFlow = callbackFlow<NetworkStatus> {
         // Emit initial value
-        val initialStatus = isCurrentlyConnected()
-        trySend(initialStatus)
+        trySend(getNetworkStatus())
 
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                trySend(true)
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                val status = when {
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkStatus.Wifi
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkStatus.Cellular
+                    else -> NetworkStatus.Cellular
+                }
+                trySend(status)
             }
 
             override fun onLost(network: Network) {
-                // To be safe, verify if there is still internet connection available
-                trySend(isCurrentlyConnected())
+                trySend(getNetworkStatus())
             }
         }
 
@@ -51,16 +56,23 @@ class ConnectivityMonitorImpl(
         }
     }
 
-    override val isOnline: StateFlow<Boolean> = connectivityFlow
+    val status: StateFlow<NetworkStatus> = statusFlow
         .stateIn(
             scope = externalScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = isCurrentlyConnected()
+            initialValue = getNetworkStatus()
         )
 
-    private fun isCurrentlyConnected(): Boolean {
-        val activeNetwork = connectivityManager.activeNetwork ?: return false
-        val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    override val isOnline: Flow<Boolean> = status.map { it != NetworkStatus.Offline }
+
+    private fun getNetworkStatus(): NetworkStatus {
+        val activeNetwork = connectivityManager.activeNetwork ?: return NetworkStatus.Offline
+        val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork) ?: return NetworkStatus.Offline
+        return when {
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkStatus.Wifi
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkStatus.Cellular
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> NetworkStatus.Cellular
+            else -> NetworkStatus.Offline
+        }
     }
 }
