@@ -6,15 +6,24 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import com.compensatuviaje.tracker.domain.ConnectivityMonitor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.stateIn
 
-class ConnectivityMonitorImpl(context: Context) : ConnectivityMonitor {
+class ConnectivityMonitorImpl(
+    context: Context,
+    externalScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+) : ConnectivityMonitor {
 
     private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
-    override val isOnline: Flow<Boolean> = callbackFlow {
+    private val connectivityFlow = callbackFlow {
         // Emit initial value
         val initialStatus = isCurrentlyConnected()
         trySend(initialStatus)
@@ -37,10 +46,17 @@ class ConnectivityMonitorImpl(context: Context) : ConnectivityMonitor {
         connectivityManager.registerNetworkCallback(request, callback)
 
         awaitClose {
-            // Unregister callback to prevent memory leaks when flow collection is cancelled
+            // Evita fugas de memoria desregistrando el callback al cerrar el scope
             connectivityManager.unregisterNetworkCallback(callback)
         }
     }
+
+    override val isOnline: StateFlow<Boolean> = connectivityFlow
+        .stateIn(
+            scope = externalScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = isCurrentlyConnected()
+        )
 
     private fun isCurrentlyConnected(): Boolean {
         val activeNetwork = connectivityManager.activeNetwork ?: return false
